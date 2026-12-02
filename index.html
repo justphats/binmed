@@ -4174,7 +4174,7 @@ ${combinedText.slice(0, 18000)}`
     }
 
 
-    // ==================== BINMED: ACCOUNTS, PROFILE, POMODORO, YOUTUBE, CROP ====================
+    // ==================== BINMED: ACCOUNTS, PROFILE, POMODORO, YOUTUBE, CROP ====================     let _cloudLoadedFor = null, _fbSyncTimer = null;     function safeUid(id) { return String(id || 'guest').replace(/[.#$/\[\]]/g, '_'); }     function pushUserCloud(uid, snap) {       if (!window.firebase || !uid || uid === 'guest' || _cloudLoadedFor !== uid) return;       clearTimeout(_fbSyncTimer);       _fbSyncTimer = setTimeout(() => {         const bpProf = (() => { try { return JSON.parse(localStorage.getItem('binpalace:profile:' + uid)); } catch (e) { return null; } })();         firebase.database().ref('binmed/users/' + safeUid(uid)).set({           appState: snap,           palaceProfile: bpProf,           updatedAt: Date.now()         }).catch(() => {});       }, 500);     }     async function syncFromCloud(uid, info) {       if (!window.firebase || !uid || uid === 'guest') return;       try {         const snap = await firebase.database().ref('binmed/users/' + safeUid(uid)).get();         const remote = snap.exists() ? snap.val() : null;         if (remote && remote.appState) {           localStorage.setItem(skey(uid), JSON.stringify(remote.appState));           loadAppState();           if (info) {             if (info.name && (!appState.user.name || appState.user.name === 'Bạn học BINMED')) appState.user.name = info.name;             if (info.email) appState.user.email = info.email;             if (info.photo && !appState.user.avatar) appState.user.avatar = info.photo;           }           if (remote.palaceProfile) {             localStorage.setItem('binpalace:profile:' + uid, JSON.stringify(remote.palaceProfile));           }           _cloudLoadedFor = uid;           applyDarkMode(); updateUserUI(); pomoUI(); updateNavBadges(); renderCurrentRoute();           showToast('☁️ Đã đồng bộ dữ liệu tài khoản!');         } else {           _cloudLoadedFor = uid;           saveAppState();         }       } catch (e) {         _cloudLoadedFor = uid;       }     }
     const GOOGLE_CLIENT_ID = '173332934589-h9dm50mckvbhm138gorm7a0mrsnr3hte.apps.googleusercontent.com'; // Dán OAuth Client ID (Web) của bạn từ Google Cloud Console
     const byId = id => document.getElementById(id);
     let acct = localStorage.getItem('binmed_active') || 'guest';
@@ -4203,7 +4203,7 @@ ${combinedText.slice(0, 18000)}`
     function saveAppState() {
       try {
         const { darkMode, user, customCourses, customSubjects, deletedSubjects, answers, flagged, savedQuestions, knowledgeNotes, ytUrl } = appState;
-        localStorage.setItem(skey(acct), JSON.stringify({ darkMode, user, customCourses, customSubjects, deletedSubjects, answers, flagged, savedQuestions, knowledgeNotes, ytUrl, pomo: { ...appState.pomo, running: false } }));
+        const _snap = { darkMode, user, customCourses, customSubjects, deletedSubjects, answers, flagged, savedQuestions, knowledgeNotes, ytUrl, pomo: { ...appState.pomo, running: false } };         localStorage.setItem(skey(acct), JSON.stringify(_snap));         pushUserCloud(acct, _snap);
       } catch (e) { showToast('Bộ nhớ trình duyệt đầy — hãy xóa bớt bộ đề cũ'); }
       updateNavBadges();
     }
@@ -4216,7 +4216,7 @@ ${combinedText.slice(0, 18000)}`
         appState.user.email = info.email || ''; if (!appState.user.avatar) appState.user.avatar = info.photo || '';
         saveAppState();
       }
-      applyDarkMode(); updateUserUI(); pomoUI(); closeAuthModal(); navigate('home');
+      applyDarkMode(); updateUserUI(); pomoUI(); closeAuthModal(); navigate('home');       if (id && id !== 'guest') syncFromCloud(id, info);
       showToast(id === 'guest' ? 'Đã đăng xuất' : `Đã đăng nhập — tiếp tục tiến trình của ${appState.user.name}`);
     }
     function onGoogle(r) {
@@ -4954,7 +4954,7 @@ const bp = { step: 0, d: { avatar: { gender: 'm', skin: '#F6D2B0', hair: '#5A3A1
 const RC = JSON.parse($('bpReward').textContent); // reward formula lives in the #bpReward JSON block (move to rewards.config.json when you split the app)
 const today = () => new Date().toISOString().slice(0, 10), mkey = () => today().slice(0, 7), DEFTAG = { id: 'study', name: 'Học', color: '#2F7BFF' }, PAL = ['#2F7BFF', '#4CC36B', '#F59E3F', '#E86A9A', '#7A4BE0', '#18B5C9'];
 const prof = () => { const p = LS.g(pkey(), null); if (p) { p.wallet ??= { beans: 50, gold: 2 }; p.inv ??= []; p.eq ??= {}; p.shop ??= {}; p.stats.dm ??= 0; p.log ??= []; p.q ??= {}; if (p.stats.last && p.stats.last < new Date(Date.now() - 864e5).toISOString().slice(0, 10)) p.stats.streak = 0 } return p };
-const tagsOf = p => p.tags?.length ? p.tags : [DEFTAG], sv = p => LS.s(pkey(), p);
+const tagsOf = p => p.tags?.length ? p.tags : [DEFTAG], sv = p => { LS.s(pkey(), p); if (typeof saveAppState === 'function') saveAppState(); };
 const I = (id, cat, n, r, price, cur, fx, x) => ({ id, cat, n, r, price, cur, fx, x }), CATS = ['hair', 'face', 'outfit', 'set', 'top', 'bottom', 'hat', 'glasses', 'accessory', 'pet'], RAR = ['#9AA5B1', '#2F7BFF', '#A04BE0', '#F5A623'];
 const IT = [I('hr1', 'hair', 'Tóc ngắn nâu', 0, 0, 'b', { style: 0, hair: '#5A3A1E' }), I('hr2', 'hair', 'Hai búi hồng', 0, 40, 'b', { style: 1, hair: '#E86A9A' }), I('hr3', 'hair', 'Đuôi ngựa bạc', 1, 120, 'b', { style: 2, hair: '#C9D3DD' }), I('hr4', 'hair', 'Tóc vàng ánh kim', 3, 12, 'g', { style: 1, hair: '#FFC93C' }),
   I('fc1', 'face', 'Má hồng', 0, 30, 'b', { face: 'blush' }), I('fc2', 'face', 'Tàn nhang', 1, 80, 'b', { face: 'freckle' }), I('fc3', 'face', 'Mắt xanh biển', 2, 6, 'g', { eye: '#2F7BFF' }),
