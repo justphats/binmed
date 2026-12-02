@@ -82,6 +82,80 @@
   </style>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script>
+    firebase.initializeApp({
+      apiKey: "AIzaSyDRCtrWxaGbS5iCTLCaTAz0IGoP86UEAKM",
+      authDomain: "binmed-realtime.firebaseapp.com",
+      databaseURL: "https://binmed-realtime-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "binmed-realtime",
+      storageBucket: "binmed-realtime.firebasestorage.app",
+      messagingSenderId: "580554533467",
+      appId: "1:580554533467:web:20feebba6edd52f7a22d7e"
+    });
+    class FirebaseRT {
+      constructor(inst, me) {
+        this.inst = inst; this.me = me; this.tab = Math.random().toString(36).slice(2);
+        this.peers = new Map(); this.h = {};
+        this.base = firebase.database().ref('binpalace/rooms/' + inst);
+        this.myRef = this.base.child('peers/' + this.tab);
+      }
+      on(e, f) { (this.h[e] = this.h[e] || []).push(f); }
+      emit(e, d) { (this.h[e] || []).forEach(f => f(d)); }
+      connect() {
+        this.myRef.onDisconnect().remove();
+        this.beat();
+        this.hb = setInterval(() => this.beat(), 15000);
+        this._pCb = this.base.child('peers').on('value', s => {
+          this.peers.clear(); const now = Date.now();
+          s.forEach(c => { const v = c.val(); if (c.key !== this.tab && v?.p && now - v.ts < 45000) this.peers.set(c.key, v); });
+          this.emit('presence');
+        });
+        this._cCb = this.base.child('chat').limitToLast(100).on('child_added', s => {
+          const m = s.val(); if (m) this.emit('chat', m);
+        });
+        this._fCb = this.base.child('fx').limitToLast(1).on('child_added', s => {
+          const d = s.val(); if (d && Date.now() - (d.ts || 0) < 5000) this.emit('fx', d);
+        });
+        return Promise.resolve(null);
+      }
+      beat() { this.myRef.set({ p: this.me, ts: Date.now() }); }
+      all() { return [this.me, ...[...this.peers.values()].map(v => v.p)]; }
+      setPresence(x) { Object.assign(this.me, x); this.beat(); this.emit('presence'); }
+      async claimSeat(i) {
+        const ref = this.base.child('seats/' + i);
+        const res = await ref.transaction(cur => {
+          if (cur && cur.tab !== this.tab && Date.now() - cur.ts < 45000) return;
+          return { tab: this.tab, ts: Date.now() };
+        });
+        if (!res.committed) return false;
+        if (this.me.seatId !== null && this.me.seatId !== i) this.base.child('seats/' + this.me.seatId).remove();
+        ref.onDisconnect().remove();
+        return true;
+      }
+      leaveSeat() {
+        if (this.me.seatId !== null) this.base.child('seats/' + this.me.seatId).remove();
+        this.setPresence({ seatId: null, status: 'idle' });
+      }
+      fx(d) { this.base.child('fx').push({ ...d, ts: Date.now() }); }
+      send(x, e) {
+        const m = { u: this.me.nick, i: this.me.userId, c: this.me.country, x, s: this.me.seatId, ts: Date.now(), ...e };
+        this.base.child('chat').push(m);
+      }
+      history() { return []; }
+      disconnect() {
+        clearInterval(this.hb);
+        try {
+          if (this.me.seatId !== null) this.base.child('seats/' + this.me.seatId).remove();
+          this.myRef.remove();
+          this.base.child('peers').off('value', this._pCb);
+          this.base.child('chat').off('child_added', this._cCb);
+          this.base.child('fx').off('child_added', this._fCb);
+        } catch (e) {}
+      }
+    }
+  </script>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-orange-100 selection:text-orange-900">
 
@@ -5300,7 +5374,7 @@ function enter(rid, solo, fi) {
   const p = prof(), room = ROOMS.find(r => r.id === rid), inst = fi || (solo ? 's~' + rid + '~' + Math.random().toString(36).slice(2, 8) : pickInst(rid)), root = $('appRoot');
   leave(); radio(room.mu);
   const me = { userId: acct, nick: p.nick, username: p.username, bio: p.bio, stats: p.stats, country: p.country, avatar: look(p), seatId: null, status: 'idle', sessionStartedAt: null, tag: 'study', tagName: 'Học' };
-  const rt = new LocalRT(inst, me), R = bp.R = { rt, room, inst, nodes: {}, ti: null, tm: null, cam: { a: .5, e: .8, d: 21 }, fl: [], bub: {}, hl: 0, vi: 0, quiet: !!LS.g('binpalace:quiet:' + rid, false) };
+  const rt = window.firebase ? new FirebaseRT(inst, me) : new LocalRT(inst, me), R = bp.R = { rt, room, inst, nodes: {}, ti: null, tm: null, cam: { a: .5, e: .8, d: 21 }, fl: [], bub: {}, hl: 0, vi: 0, quiet: !!LS.g('binpalace:quiet:' + rid, false) };
   const hb = (c, a, x) => `<button class="btn alt" style="padding:0 10px" onclick="${a}" title="${x || ''}">${c}</button>`;
   root.innerHTML = shell(`<div class="flex flex-wrap items-center gap-2 mb-3"><button class="btn alt" onclick="BP.exit()">← ${t('leave')}</button><span class="pill">${room.fg} ${t(room.k)} · ${solo ? t('solo') : inst.split('-')[1]}</span><span id="bpCnt" class="ok"></span>${chip(p)}<span id="bpHint" class="pill" style="background:#CFF5D6"></span></div>
   <div class="grid lg:grid-cols-4 gap-4"><div id="bpWrap" class="card lg:col-span-3" style="padding:0;overflow:hidden;height:min(70vh,620px);position:relative"><canvas id="bpCv" style="width:100%;height:100%;display:block;touch-action:none"></canvas>
@@ -5481,7 +5555,7 @@ function calPage(root, p) {
 setInterval(() => { try { if (typeof acct === 'undefined' || acct === 'guest' || !pf(acct)) return; const S = SO(), n = new Date(), d = n.toISOString().slice(0, 10), rm = LS.g('bp:rem', {}); S.sched.filter(e => e.o === acct || e.g.includes(acct)).forEach(e => { const lt = e.d ? new Date(e.d + 'T' + e.h) : (e.days.includes(n.getDay()) ? new Date(n.toDateString() + ' ' + e.h) : 0), df = lt ? (lt - n) / 6e4 : 99, key = e.id + (e.d || d + e.h); if (df > -1 && df <= 5 && !rm[key]) { rm[key] = 1; LS.s('bp:rem', rm); showToast(`⏰ ${e.t} bắt đầu lúc ${e.h}`); push(S, acct, `⏰ Nhắc hẹn học: ${e.t} lúc ${e.h}`); SS(S) } }) } catch (e) {} }, 30000);
 addEventListener('storage', e => { if (e.key === 'bp:social' && !bp.R && ['fr', 'club'].includes(bp.page) && document.querySelector('.bp') && !document.activeElement?.matches?.('input,textarea')) renderPalace($('appRoot')) });
 const jc = (location.pathname.match(/\/join\/(\w+)/) || [])[1] || new URLSearchParams(location.search).get('join');
-if (jc) setTimeout(() => { const iv = SO().inv[jc.toUpperCase()]; if (iv && prof()) { navigate('palace'); setTimeout(() => BP.enter(iv.r, false, iv.i), 400) } else showToast('Liên kết mời không hợp lệ hoặc bạn chưa tạo hồ sơ BINPALACE') }, 2000);
+if (jc) setTimeout(async () => { const code = jc.toUpperCase(); let iv = SO().inv[code]; if (!iv && window.firebase) { try { iv = (await firebase.database().ref('binpalace/rooms/_invites/' + code).get()).val(); } catch (e) {} } if (!iv) return showToast('Liên kết mời không hợp lệ hoặc đã hết hạn'); if (!prof()) { window._bpPendingInv = iv; showToast('Hãy tạo nhanh hồ sơ BINPALACE để vào phòng cùng bạn bè!'); navigate('palace'); } else { navigate('palace'); setTimeout(() => BP.enter(iv.r, false, iv.i), 400); } }, 1200);
 
 window.BP = {
   d: bp.d,
@@ -5507,7 +5581,7 @@ window.BP = {
   finish() {
     const d = bp.d, reg = LS.g('binpalace:users', {}); reg[d.username] = acct; LS.s('binpalace:users', reg);
     LS.s(pkey(), { nick: d.nick || appState.user.name, username: d.username, country: d.country || 'VN', bio: d.bio || '', why: d.why || '', goal: d.goal || '', club: d.club ? { mode: d.club, name: d.clubVal || '' } : null, radio: d.radio, avatar: d.avatar, stats: { streak: 0, totalMin: 0, sessions: 0, last: '' } });
-    bp.wiz = false; bp.page = 'home'; enter('lib', true);
+    bp.wiz = false; bp.page = 'home'; const piv = window._bpPendingInv; window._bpPendingInv = null; if (piv) enter(piv.r, false, piv.i); else enter('lib', true);
   },
   save() { const p = prof(); p.nick = $('bpN').value.trim() || p.nick; p.bio = $('bpB').value; LS.s(pkey(), p); showToast('✓'); renderPalace($('appRoot')) },
   audio() { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'audio/*,.mp3'; i.onchange = () => { bp.files = bp.files || {}; [...i.files].forEach(f => { const n = f.name.toLowerCase(), b = /weeknd/.test(n) ? 'weeknd' : /rain|study_with_me/.test(n) ? 'rain' : /lofi|monoman|meditation/.test(n) ? 'lofi' : null; if (b) bp.files[b] = URL.createObjectURL(f) }); showToast('Đã nạp ' + Object.keys(bp.files).length + '/3 file nhạc — bấm lại nút loa') }; i.click() },
@@ -5548,7 +5622,7 @@ window.BP = {
   view() { const R = bp.R; R.vi = (R.vi + 1) % VIEWS.length; [R.cam.a, R.cam.e, R.cam.d] = VIEWS[R.vi]; setCam() },
   hl(s) { bp.R.hl = Date.now() + 3000; bp.R.hlm.position.set(SEATS[s][0], .6, SEATS[s][1]) },
   fx(e) { const R = bp.R, s = R.rt.me.seatId; if (s === null) return showToast(t('h0')); R.rt.fx({ k: e, s, i: acct }) },
-  inv() { const c = Math.random().toString(36).slice(2, 8).toUpperCase(), S = SO(); S.inv[c] = { i: bp.R.inst, r: bp.R.room.id, by: acct }; SS(S); const u = (location.protocol === 'file:' ? location.href.split('#')[0].split('?')[0] + '?join=' : location.origin + location.pathname + '?join=') + c; navigator.clipboard?.writeText(u); showToast(t('linkc') + ' · ' + u) },
+  inv() { const c = Math.random().toString(36).slice(2, 8).toUpperCase(), S = SO(); const ivd = { i: bp.R.inst, r: bp.R.room.id, by: acct, ts: Date.now() }; S.inv[c] = ivd; SS(S); try { firebase.database().ref('binpalace/rooms/_invites/' + c).set(ivd); } catch (e) {} const u = (location.protocol === 'file:' ? location.href.split('#')[0].split('?')[0] + '?join=' : location.origin + location.pathname + '?join=') + c; navigator.clipboard?.writeText(u); showToast(t('linkc') + ' · ' + u) },
   snd(tab) { const P = $('bpSnd'); if (!tab && P.style.display !== 'none') return P.style.display = 'none'; tab = tab || 'amb'; P.style.display = '';
     const L = { amb: ['rain', 'lofi', 'off'], radio: ['w1', 'w2', 'w3', 'w4', 'w5', 'w6'] }[tab];
     P.innerHTML = `<div class="flex gap-1 mb-2">${[['amb', '🌧'], ['radio', '📻'], ['cfg', '⚙️']].map(([k, ic]) => `<button class="btn ${tab === k ? '' : 'alt'}" style="padding:0 10px" onclick="BP.snd('${k}')">${ic}</button>`).join('')}</div><div class="font-extrabold mb-1">${t({ amb: 'amb', radio: 'radio_tab', cfg: 'cfg' }[tab])}</div>` +
