@@ -5548,7 +5548,7 @@ window.BP = {
   view() { const R = bp.R; R.vi = (R.vi + 1) % VIEWS.length; [R.cam.a, R.cam.e, R.cam.d] = VIEWS[R.vi]; setCam() },
   hl(s) { bp.R.hl = Date.now() + 3000; bp.R.hlm.position.set(SEATS[s][0], .6, SEATS[s][1]) },
   fx(e) { const R = bp.R, s = R.rt.me.seatId; if (s === null) return showToast(t('h0')); R.rt.fx({ k: e, s, i: acct }) },
-  inv() { const c = Math.random().toString(36).slice(2, 8).toUpperCase(), S = SO(); S.inv[c] = { i: bp.R.inst, r: bp.R.room.id, by: acct }; SS(S); const u = (location.protocol === 'file:' ? location.href.split('#')[0].split('?')[0] + '?join=' : location.origin + '/join/') + c; navigator.clipboard?.writeText(u); showToast(t('linkc') + ' · ' + u) },
+  inv() { const c = Math.random().toString(36).slice(2, 8).toUpperCase(), S = SO(); S.inv[c] = { i: bp.R.inst, r: bp.R.room.id, by: acct }; SS(S); const u = (location.protocol === 'file:' ? location.href.split('#')[0].split('?')[0] + '?join=' : location.origin + location.pathname + '?join=') + c; navigator.clipboard?.writeText(u); showToast(t('linkc') + ' · ' + u) },
   snd(tab) { const P = $('bpSnd'); if (!tab && P.style.display !== 'none') return P.style.display = 'none'; tab = tab || 'amb'; P.style.display = '';
     const L = { amb: ['rain', 'lofi', 'off'], radio: ['w1', 'w2', 'w3', 'w4', 'w5', 'w6'] }[tab];
     P.innerHTML = `<div class="flex gap-1 mb-2">${[['amb', '🌧'], ['radio', '📻'], ['cfg', '⚙️']].map(([k, ic]) => `<button class="btn ${tab === k ? '' : 'alt'}" style="padding:0 10px" onclick="BP.snd('${k}')">${ic}</button>`).join('')}</div><div class="font-extrabold mb-1">${t({ amb: 'amb', radio: 'radio_tab', cfg: 'cfg' }[tab])}</div>` +
